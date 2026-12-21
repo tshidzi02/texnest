@@ -1,0 +1,23 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /projects/{pid}/{allPaths=**} {
+      function project() {
+        return firestore.get(/databases/(default)/documents/projects/$(pid)).data;
+      }
+      function isOwner() { return request.auth != null && project().ownerId == request.auth.uid; }
+      function verifiedEmailIn(list) {
+        return request.auth != null
+          && request.auth.token.email_verified == true
+          && request.auth.token.email.lower() in list;
+      }
+
+      allow read: if isOwner() || verifiedEmailIn(project().memberEmails);
+
+      // Uploads up to 20 MB; deletes allowed for editors
+      allow write: if (isOwner() || verifiedEmailIn(project().editorEmails))
+        && (request.resource == null || request.resource.size < 20 * 1024 * 1024);
+    }
+  }
+}

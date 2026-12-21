@@ -1,0 +1,47 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function verified() { return request.auth.token.email_verified == true; }
+
+    function isOwner(p) { return signedIn() && p.ownerId == request.auth.uid; }
+    function isMember(p) { return isOwner(p) || (signedIn() && verified() && myEmail() in p.memberEmails); }
+    function isEditor(p) { return isOwner(p) || (signedIn() && verified() && myEmail() in p.editorEmails); }
+
+    function projectBefore(pid) { return get(/databases/$(database)/documents/projects/$(pid)).data; }
+    function projectAfter(pid) { return getAfter(/databases/$(database)/documents/projects/$(pid)).data; }
+
+    match /projects/{pid} {
+      allow read: if isMember(resource.data);
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberEmails is list
+        && request.resource.data.editorEmails is list;
+
+      // Owner can change anything except ownership; editors can only touch settings.
+      allow update: if (isOwner(resource.data) && request.resource.data.ownerId == resource.data.ownerId)
+        || (isEditor(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['engine', 'mainFile', 'updatedAt']));
+
+      allow delete: if isOwner(resource.data);
+
+      match /files/{fid} {
+        allow read: if isMember(projectBefore(pid));
+        allow create, update: if isEditor(projectAfter(pid))
+          && request.resource.data.path is string
+          && request.resource.data.kind in ['text', 'binary'];
+        allow delete: if isEditor(projectBefore(pid));
+      }
+
+      match /versions/{vid} {
+        allow read: if isMember(projectBefore(pid));
+        allow create: if isEditor(projectBefore(pid));
+        allow delete: if isOwner(projectBefore(pid));
+      }
+    }
+  }
+}

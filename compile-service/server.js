@@ -83,6 +83,49 @@ async function loadFiles(projectId) {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
+// ---------------------------------------------------------------------------
+// Recruiter demo: /demo?code=... on the website calls this. If the code matches
+// the one saved in Firestore (_config/recruiter, written by your installer),
+// the demo account's old projects are wiped and a sign-in token is returned,
+// so every recruiter starts clean and never sees a login page.
+// ---------------------------------------------------------------------------
+const DEMO_UID = 'recruiter-demo';
+const DEMO_EMAIL = 'recruiter-demo@texnest.app';
+const demoHits = new Map();
+const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+app.post('/api/demo-login', async (req, res) => {
+  try {
+    const ip = req.headers['x-forwarded-for'] || req.ip || 'x';
+    const now = Date.now();
+    const hits = (demoHits.get(ip) || []).filter((t) => now - t < 10 * 60_000);
+    hits.push(now);
+    demoHits.set(ip, hits);
+    if (hits.length > 10) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' });
+
+    const cfg = await db.collection('_config').doc('recruiter').get();
+    const expected = cfg.exists ? norm(cfg.data().code) : '';
+    if (!expected || norm(req.body?.code) !== expected) return res.status(401).json({ error: 'This demo link has expired.' });
+
+    const auth = getAuth();
+    try {
+      await auth.getUser(DEMO_UID);
+    } catch {
+      await auth.createUser({ uid: DEMO_UID, email: DEMO_EMAIL, emailVerified: true, displayName: 'Recruiter demo' });
+    }
+    // fresh start: remove the demo account's projects (and their files/versions)
+    const old = await db.collection('projects').where('ownerId', '==', DEMO_UID).get();
+    for (const d of old.docs) await db.recursiveDelete(d.ref);
+    await bucket.deleteFiles({ prefix: `projects-demo/${DEMO_UID}/`, force: true }).catch(() => {});
+
+    const token = await auth.createCustomToken(DEMO_UID, { demo: true });
+    res.json({ token });
+  } catch (e) {
+    console.error('demo-login failed', e);
+    res.status(500).json({ error: 'The demo could not start. Please try again in a minute.' });
+  }
+});
+
 app.post('/api/compile', requireUser, async (req, res) => {
   try {
     const { projectId } = req.body || {};

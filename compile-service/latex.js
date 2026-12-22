@@ -22,9 +22,9 @@ export function safeRelativePath(p) {
   return normalised;
 }
 
-function run(cmd, args, { cwd, timeoutMs }) {
+function run(cmd, args, { cwd, timeoutMs, env = {} }) {
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd, env: { ...process.env, openout_any: 'p', max_print_line: '10000', error_line: '254', half_error_line: '238' } });
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, openout_any: 'p', max_print_line: '10000', error_line: '254', half_error_line: '238', ...env } });
     let output = '';
     let timedOut = false;
     const collect = (d) => {
@@ -53,7 +53,7 @@ function run(cmd, args, { cwd, timeoutMs }) {
  * @param {{mainFile: string, engine: keyof ENGINES, timeoutMs?: number, keepDir?: boolean}} opts
  * @returns {Promise<{status: 'success'|'partial'|'failure'|'timeout', pdf: Buffer|null, log: string, durationMs: number}>}
  */
-export async function compileLatex(files, { mainFile, engine = 'pdflatex', timeoutMs = 50_000 }) {
+export async function compileLatex(files, { mainFile, engine = 'pdflatex', timeoutMs = 50_000, fontDir = '' }) {
   const started = Date.now();
   const flag = ENGINES[engine];
   if (!flag) throw new Error(`Unknown engine: ${engine}`);
@@ -72,7 +72,12 @@ export async function compileLatex(files, { mainFile, engine = 'pdflatex', timeo
     // Overleaf-style: keep going past errors (-f, nonstopmode) so you still get a PDF when possible.
     // Shell escape stays at TeX Live's safe default (restricted), so \write18 can't run arbitrary commands.
     const args = [flag, '-f', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', main];
-    const result = await run('latexmk', args, { cwd: dir, timeoutMs });
+    const result = await run('latexmk', args, {
+      cwd: dir,
+      timeoutMs,
+      // Trailing colon = then look in the normal TeX folders
+      env: fontDir ? { TEXINPUTS: `.:${fontDir}:` } : {},
+    });
 
     const base = path.basename(main, '.tex');
     const pdfPath = path.join(dir, `${base}.pdf`);

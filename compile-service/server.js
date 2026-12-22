@@ -5,6 +5,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import { installFont, syncSharedFonts } from './shared-fonts.js';
 import { compileLatex, ENGINES, safeRelativePath } from './latex.js';
 
 initializeApp({ storageBucket: process.env.STORAGE_BUCKET });
@@ -40,7 +41,7 @@ async function requireUser(req, res, next) {
 }
 
 /** Load a project and check the caller may read it (same logic as firestore.rules). */
-async function loadProjectFor(user, projectId) {
+async function loadProjectFor(user, projectId, { needEdit = false } = {}) {
   if (typeof projectId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(projectId)) {
     const e = new Error('Bad project id');
     e.status = 400;
@@ -54,8 +55,8 @@ async function loadProjectFor(user, projectId) {
   }
   const p = snap.data();
   const email = (user.email || '').toLowerCase();
-  const allowed =
-    p.ownerId === user.uid || (user.email_verified && (p.memberEmails || []).includes(email));
+  const emails = needEdit ? p.editorEmails : p.memberEmails;
+  const allowed = p.ownerId === user.uid || (user.email_verified && (emails || []).includes(email));
   if (!allowed) {
     const e = new Error('You do not have access to this project');
     e.status = 403;
@@ -92,7 +93,12 @@ app.post('/api/compile', requireUser, async (req, res) => {
     if (!files.some((f) => f.path === mainFile)) {
       return res.status(400).json({ error: `Main file "${mainFile}" does not exist` });
     }
-    const result = await compileLatex(files, { mainFile, engine });
+    // Fonts people added from the website. A Storage hiccup must not stop the compile.
+    const fontDir = await syncSharedFonts(bucket).catch((e) => {
+      console.error('Could not load added fonts:', e.message);
+      return '';
+    });
+    const result = await compileLatex(files, { mainFile, engine, fontDir });
     res.json({
       status: result.status,
       log: result.log,
@@ -102,6 +108,18 @@ app.post('/api/compile', requireUser, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(err.status || 500).json({ error: err.message || 'Compile failed' });
+  }
+});
+
+// Download a missing font from Google Fonts and add it to TexNest for every project
+app.post('/api/fonts', requireUser, async (req, res) => {
+  try {
+    const { projectId, name } = req.body || {};
+    await loadProjectFor(req.user, projectId, { needEdit: true });
+    res.json(await installFont(bucket, name));
+  } catch (err) {
+    console.error(err);
+    res.status(err.status || 500).json({ error: err.status ? err.message : 'The font could not be saved. Run  update -Compiler  once, then try again.' });
   }
 });
 

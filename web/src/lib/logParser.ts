@@ -10,6 +10,15 @@ export interface LogIssue {
 
 const normaliseFile = (f: string) => f.replace(/^\.\//, '');
 
+/** Fonts the document asked for that the compiler doesn't have, e.g. ["Poppins"]. */
+export function findMissingFonts(log: string): string[] {
+  // Package errors can wrap onto lines that start with "(fontspec)"
+  const text = log.replace(/\r?\n\(fontspec\)\s+/g, ' ');
+  const names = [...text.matchAll(/fontspec Error:\s+The font "([^"\n]+)" cannot\s+be\s+found/g)].map((m) => m[1].trim());
+  // File names (MyFont.ttf, fonts/x) must be uploaded, not downloaded by name
+  return [...new Set(names)].filter((n) => /^[A-Za-z0-9][A-Za-z0-9 -]{0,59}$/.test(n));
+}
+
 export function parseLatexLog(log: string): LogIssue[] {
   const issues: LogIssue[] = [];
   const lines = log.split(/\r?\n/);

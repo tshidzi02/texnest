@@ -44,6 +44,16 @@ export async function compileProject(projectId: string, opts: { engine?: Engine;
   return { status: data.status, log: data.log, durationMs: data.durationMs, pdf };
 }
 
+/** Ask the server to download a font from Google Fonts and add it for every project. */
+export async function addFont(projectId: string, name: string): Promise<void> {
+  const res = await fetch('/api/fonts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+    body: JSON.stringify({ projectId, name }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+}
+
 export async function downloadSourceZip(projectId: string, name: string) {
   const res = await fetch(`/api/zip?projectId=${encodeURIComponent(projectId)}`, { headers: await authHeader() });
   if (!res.ok) throw new Error(await readError(res));

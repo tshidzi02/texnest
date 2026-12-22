@@ -1,0 +1,65 @@
+# Font packages installed on the TexNest compiler (one Debian package per line).
+# Add a line, then run  update  to rebuild. Names: https://packages.debian.org
+# These come on top of the thousands of fonts already inside full TeX Live.
+
+# Same letter widths as Arial, Times New Roman, Courier New, Calibri, Cambria, Georgia
+fonts-liberation
+fonts-liberation-sans-narrow
+fonts-crosextra-carlito
+fonts-crosextra-caladea
+fonts-croscore
+
+# Popular sans, serif and display fonts
+fonts-dejavu
+fonts-freefont-ttf
+fonts-freefont-otf
+fonts-roboto-unhinted
+fonts-roboto-slab
+fonts-open-sans
+fonts-lato
+fonts-montserrat
+fonts-inter
+fonts-ubuntu
+fonts-urw-base35
+fonts-cantarell
+fonts-comfortaa
+fonts-quicksand
+fonts-league-spartan
+fonts-lobster
+fonts-lobstertwo
+fonts-dancingscript
+fonts-comic-neue
+fonts-ebgaramond
+fonts-ebgaramond-extra
+fonts-junicode
+fonts-linuxlibertine
+fonts-gfs-didot
+fonts-sil-gentium
+fonts-sil-gentiumplus
+fonts-sil-charis
+fonts-sil-doulos
+fonts-sil-andika
+fonts-ibm-plex
+fonts-atkinson-hyperlegible
+fonts-opendyslexic
+
+# Code fonts
+fonts-firacode
+fonts-jetbrains-mono
+fonts-cascadia-code
+fonts-hack
+fonts-inconsolata
+fonts-anonymous-pro
+fonts-mononoki
+fonts-courier-prime
+
+# Icons and symbols
+fonts-font-awesome
+fonts-symbola
+
+# All world scripts, including Chinese, Japanese and Korean
+fonts-noto-core
+fonts-noto-extra
+fonts-noto-mono
+fonts-noto-ui-core
+fonts-noto-cjk

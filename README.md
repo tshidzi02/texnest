@@ -203,6 +203,17 @@ cd compile-service; npm install; npm test
 
 ---
 
+## 🔤 Fonts
+
+The compiler has every font in full TeX Live, plus the packages in `compile-service/fonts.txt`. Pick XeLaTeX or LuaLaTeX and use any of them by name: `\setmainfont{Montserrat}`.
+
+- **Microsoft and Apple fonts** (Arial, Calibri, Times New Roman, Georgia...) can't be installed on the server, so asking for one uses a free look-alike. The list is in `compile-service/setup-fonts.js`.
+- **Missing font?** TexNest asks "Download and add it?". Say yes and it fetches the font from Google Fonts, saves it in Storage under `fonts/` for every project, and recompiles.
+- **Build a font into the compiler:** add a line to `fonts.txt`, then run `update`.
+- **Use your own font file in one project:** upload the `.ttf` or `.otf` next to `main.tex`, then `\setmainfont{MyFont.ttf}`.
+
+---
+
 ## Project structure
 
 ```
@@ -212,7 +223,10 @@ texnest/
 ├─ storage.rules            who can read/upload images (checks Firestore)
 ├─ cors.json                optional bucket CORS (for "Copy project")
 ├─ compile-service/         Cloud Run LaTeX compiler
-│  ├─ Dockerfile            TeX Live + Node
+│  ├─ Dockerfile            TeX Live + Node + fonts
+│  ├─ shared-fonts.js       fonts added from the website (Google Fonts -> Storage)
+│  ├─ fonts.txt             extra font packages to install
+│  ├─ setup-fonts.js        font lookup + stand-ins for Arial, Calibri...
 │  ├─ server.js             /api/compile, /api/zip, /api/health (auth + access checks)
 │  ├─ latex.js              latexmk runner (engines, timeout, logs, safe paths)
 │  └─ test-compile.js       local test

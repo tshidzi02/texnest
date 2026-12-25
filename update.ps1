@@ -92,7 +92,7 @@ if ($needCloud) {
     Run "Selecting gcloud project" { gcloud config set project $ProjectId --quiet }
 
     # Fingerprint of the compiler code, so we only rebuild when it changed
-    $files = "Dockerfile", "package.json", "package-lock.json", "server.js", "latex.js", "shared-fonts.js", "fonts.txt", "setup-fonts.js" |
+    $files = "Dockerfile", "package.json", "package-lock.json", "server.js", "latex.js" |
         ForEach-Object { Join-Path $Root "compile-service\$_" } | Where-Object { Test-Path $_ }
     $newHash = ($files | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash }) -join ""
     $oldHash = if (Test-Path $hashFile) { (Get-Content $hashFile -Raw).Trim() } else { "" }
@@ -121,14 +121,8 @@ if ($needCloud) {
         $image = "$Region-docker.pkg.dev/$ProjectId/$RepoName/$($ServiceName):latest"
         Say "Building the LaTeX compiler image (first time 10-20 min, later ~2-5 min)" "Yellow"
         Push-Location (Join-Path $Root "compile-service")
-        Run "Cloud Build" { gcloud builds submit --tag $image --timeout 3600s --quiet . }
+        Run "Cloud Build" { gcloud builds submit --tag $image --quiet . }
         Pop-Location
-
-        # Let the compiler save fonts you add from the website (this bucket only)
-        $projectNumber = gcloud projects describe $ProjectId --format "value(projectNumber)"
-        $sa = "serviceAccount:$projectNumber-compute@developer.gserviceaccount.com"
-        gcloud storage buckets add-iam-policy-binding "gs://$Bucket" --member $sa --role "roles/storage.objectUser" --quiet | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Host "(Could not give the compiler permission to save fonts. Compiling still works, but 'Download and add' may fail.)" -ForegroundColor Yellow }
 
         Say "Deploying the compiler to Cloud Run"
         Run "Cloud Run deploy" {

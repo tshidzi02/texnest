@@ -30,6 +30,16 @@ A full LaTeX editor in the browser: write, compile, preview, download and share 
 
 ---
 
+## 💻 Install TexNest as an app
+
+Open your site in **Chrome or Edge** and click **Install app** on the dashboard, or the install icon at the right of the address bar. TexNest then:
+- gets its own window and icon, with no tabs or address bar
+- appears in the Start menu and can be pinned to the taskbar
+- opens even offline, and keeps edits made offline, syncing them when you're back online. Compiling the PDF still needs internet.
+- updates itself whenever you deploy with `update`
+
+To remove it, open the app, then **⋮ menu → Uninstall TexNest**.
+
 ## 🖥️ First-time setup, all from the VS Code terminal
 
 ```powershell
@@ -203,17 +213,6 @@ cd compile-service; npm install; npm test
 
 ---
 
-## 🔤 Fonts
-
-The compiler has every font in full TeX Live, plus the packages in `compile-service/fonts.txt`. Pick XeLaTeX or LuaLaTeX and use any of them by name: `\setmainfont{Montserrat}`.
-
-- **Microsoft and Apple fonts** (Arial, Calibri, Times New Roman, Georgia...) can't be installed on the server, so asking for one uses a free look-alike. The list is in `compile-service/setup-fonts.js`.
-- **Missing font?** TexNest asks "Download and add it?". Say yes and it fetches the font from Google Fonts, saves it in Storage under `fonts/` for every project, and recompiles.
-- **Build a font into the compiler:** add a line to `fonts.txt`, then run `update`.
-- **Use your own font file in one project:** upload the `.ttf` or `.otf` next to `main.tex`, then `\setmainfont{MyFont.ttf}`.
-
----
-
 ## Project structure
 
 ```
@@ -223,10 +222,7 @@ texnest/
 ├─ storage.rules            who can read/upload images (checks Firestore)
 ├─ cors.json                optional bucket CORS (for "Copy project")
 ├─ compile-service/         Cloud Run LaTeX compiler
-│  ├─ Dockerfile            TeX Live + Node + fonts
-│  ├─ shared-fonts.js       fonts added from the website (Google Fonts -> Storage)
-│  ├─ fonts.txt             extra font packages to install
-│  ├─ setup-fonts.js        font lookup + stand-ins for Arial, Calibri...
+│  ├─ Dockerfile            TeX Live + Node
 │  ├─ server.js             /api/compile, /api/zip, /api/health (auth + access checks)
 │  ├─ latex.js              latexmk runner (engines, timeout, logs, safe paths)
 │  └─ test-compile.js       local test

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { signOut, sendEmailVerification } from 'firebase/auth';
-import { Copy, FileArchive, LogOut, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Copy, Download, FileArchive, LogOut, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { useAuth } from '../lib/auth';
 import { copyProject, createProject, deleteProject, renameProject, watchMyProjects } from '../lib/projects';
@@ -9,6 +9,7 @@ import { TEMPLATES } from '../lib/templates';
 import { readZip } from '../lib/zipImport';
 import type { Project } from '../lib/types';
 import Modal from '../components/Modal';
+import { canInstall, isInstalledApp, onInstallChange, promptInstall } from '../lib/install';
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -19,6 +20,8 @@ export default function Dashboard() {
   const [showNew, setShowNew] = useState(false);
   const [busy, setBusy] = useState('');
   const zipRef = useRef<HTMLInputElement>(null);
+  const [installable, setInstallable] = useState(canInstall());
+  useEffect(() => onInstallChange(() => setInstallable(canInstall())), []);
 
   useEffect(() => watchMyProjects(user!, setProjects, (e) => setError(e.message)), [user]);
 
@@ -48,7 +51,12 @@ export default function Dashboard() {
       <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-6 py-3">
         <span className="text-2xl">🪶</span>
         <span className="text-lg font-bold">TexNest</span>
-        <span className="ml-auto text-sm text-slate-600">{user?.displayName || user?.email}</span>
+        {installable && !isInstalledApp() && (
+          <button onClick={promptInstall} className="ml-auto flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700" title="Install TexNest as an app on this computer">
+            <Download size={15} /> Install app
+          </button>
+        )}
+        <span className={`${installable && !isInstalledApp() ? '' : 'ml-auto '}text-sm text-slate-600`}>{user?.displayName || user?.email}</span>
         <button onClick={() => signOut(auth)} className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">
           <LogOut size={15} /> Sign out
         </button>

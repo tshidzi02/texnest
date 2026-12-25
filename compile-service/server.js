@@ -5,7 +5,6 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
-import { installFont, syncSharedFonts } from './shared-fonts.js';
 import { compileLatex, ENGINES, safeRelativePath } from './latex.js';
 
 initializeApp({ storageBucket: process.env.STORAGE_BUCKET });
@@ -41,7 +40,7 @@ async function requireUser(req, res, next) {
 }
 
 /** Load a project and check the caller may read it (same logic as firestore.rules). */
-async function loadProjectFor(user, projectId, { needEdit = false } = {}) {
+async function loadProjectFor(user, projectId) {
   if (typeof projectId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(projectId)) {
     const e = new Error('Bad project id');
     e.status = 400;
@@ -55,8 +54,8 @@ async function loadProjectFor(user, projectId, { needEdit = false } = {}) {
   }
   const p = snap.data();
   const email = (user.email || '').toLowerCase();
-  const emails = needEdit ? p.editorEmails : p.memberEmails;
-  const allowed = p.ownerId === user.uid || (user.email_verified && (emails || []).includes(email));
+  const allowed =
+    p.ownerId === user.uid || (user.email_verified && (p.memberEmails || []).includes(email));
   if (!allowed) {
     const e = new Error('You do not have access to this project');
     e.status = 403;
@@ -83,49 +82,6 @@ async function loadFiles(projectId) {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-// ---------------------------------------------------------------------------
-// Recruiter demo: /demo?code=... on the website calls this. If the code matches
-// the one saved in Firestore (_config/recruiter, written by your installer),
-// the demo account's old projects are wiped and a sign-in token is returned,
-// so every recruiter starts clean and never sees a login page.
-// ---------------------------------------------------------------------------
-const DEMO_UID = 'recruiter-demo';
-const DEMO_EMAIL = 'recruiter-demo@texnest.app';
-const demoHits = new Map();
-const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-app.post('/api/demo-login', async (req, res) => {
-  try {
-    const ip = req.headers['x-forwarded-for'] || req.ip || 'x';
-    const now = Date.now();
-    const hits = (demoHits.get(ip) || []).filter((t) => now - t < 10 * 60_000);
-    hits.push(now);
-    demoHits.set(ip, hits);
-    if (hits.length > 10) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' });
-
-    const cfg = await db.collection('_config').doc('recruiter').get();
-    const expected = cfg.exists ? norm(cfg.data().code) : '';
-    if (!expected || norm(req.body?.code) !== expected) return res.status(401).json({ error: 'This demo link has expired.' });
-
-    const auth = getAuth();
-    try {
-      await auth.getUser(DEMO_UID);
-    } catch {
-      await auth.createUser({ uid: DEMO_UID, email: DEMO_EMAIL, emailVerified: true, displayName: 'Recruiter demo' });
-    }
-    // fresh start: remove the demo account's projects (and their files/versions)
-    const old = await db.collection('projects').where('ownerId', '==', DEMO_UID).get();
-    for (const d of old.docs) await db.recursiveDelete(d.ref);
-    await bucket.deleteFiles({ prefix: `projects-demo/${DEMO_UID}/`, force: true }).catch(() => {});
-
-    const token = await auth.createCustomToken(DEMO_UID, { demo: true });
-    res.json({ token });
-  } catch (e) {
-    console.error('demo-login failed', e);
-    res.status(500).json({ error: 'The demo could not start. Please try again in a minute.' });
-  }
-});
-
 app.post('/api/compile', requireUser, async (req, res) => {
   try {
     const { projectId } = req.body || {};
@@ -136,12 +92,7 @@ app.post('/api/compile', requireUser, async (req, res) => {
     if (!files.some((f) => f.path === mainFile)) {
       return res.status(400).json({ error: `Main file "${mainFile}" does not exist` });
     }
-    // Fonts people added from the website. A Storage hiccup must not stop the compile.
-    const fontDir = await syncSharedFonts(bucket).catch((e) => {
-      console.error('Could not load added fonts:', e.message);
-      return '';
-    });
-    const result = await compileLatex(files, { mainFile, engine, fontDir });
+    const result = await compileLatex(files, { mainFile, engine });
     res.json({
       status: result.status,
       log: result.log,
@@ -151,18 +102,6 @@ app.post('/api/compile', requireUser, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(err.status || 500).json({ error: err.message || 'Compile failed' });
-  }
-});
-
-// Download a missing font from Google Fonts and add it to TexNest for every project
-app.post('/api/fonts', requireUser, async (req, res) => {
-  try {
-    const { projectId, name } = req.body || {};
-    await loadProjectFor(req.user, projectId, { needEdit: true });
-    res.json(await installFont(bucket, name));
-  } catch (err) {
-    console.error(err);
-    res.status(err.status || 500).json({ error: err.status ? err.message : 'The font could not be saved. Run  update -Compiler  once, then try again.' });
   }
 });
 
